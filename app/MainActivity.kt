@@ -716,6 +716,35 @@ class MainActivity : ComponentActivity() {
                 val engine = Python.getInstance().getModule("dub_engine")
                 val tmpDir = File(cacheDir, "dub_tmp")
 
+                val lineSynthesizer = StreamingMovieMixer.LineSynthesizer { seg, outFile, errOut ->
+                    val text = seg.tamilText.ifBlank { seg.originalText }
+                    var remoteOk = false
+                    if (cfg.ttsProvider != "android") {
+                        val rStr = engine.callAttr(
+                            "synthesize_tts",
+                            cfg.ttsProvider,
+                            text,
+                            seg.voiceId,
+                            seg.ttsGender,
+                            seg.ttsRate,
+                            seg.ttsPitch,
+                            outFile.absolutePath,
+                            cfg.serverUrl,
+                            cfg.sarvamApiKey,
+                            cfg.sarvamSpeaker,
+                            cfg.geminiApiKey,
+                            cfg.geminiTtsModel
+                        ).toString()
+                        val r = JSONObject(rStr)
+                        remoteOk = r.optBoolean("ok", false) && outFile.exists() && outFile.length() > 44
+                    }
+                    if (remoteOk) {
+                        true
+                    } else {
+                        ttsBridge.synthesizeToWav(text, seg.ttsPitch, seg.ttsRate, outFile, errOut)
+                    }
+                }
+
                 val rendered = StreamingMovieMixer.mixMovieFromJsonl(
                     srcWav16k,
                     segmentsJsonl,
@@ -723,33 +752,9 @@ class MainActivity : ComponentActivity() {
                     tmpDir,
                     MASTER_RATE,
                     duckFactor,
-                    { seg, outFile, errOut ->
-                        val text = seg.tamilText.ifBlank { seg.originalText }
-                        if (cfg.ttsProvider != "android") {
-                            val rStr = engine.callAttr(
-                                "synthesize_tts",
-                                cfg.ttsProvider,
-                                text,
-                                seg.voiceId,
-                                seg.ttsGender,
-                                seg.ttsRate,
-                                seg.ttsPitch,
-                                outFile.absolutePath,
-                                cfg.serverUrl,
-                                cfg.sarvamApiKey,
-                                cfg.sarvamSpeaker,
-                                cfg.geminiApiKey,
-                                cfg.geminiTtsModel
-                            ).toString()
-                            val r = JSONObject(rStr)
-                            if (r.optBoolean("ok", false) && outFile.exists() && outFile.length() > 44) {
-                                return@mixMovieFromJsonl true
-                            }
-                        }
-                        ttsBridge.synthesizeToWav(text, seg.ttsPitch, seg.ttsRate, outFile, errOut)
-                    },
+                    lineSynthesizer,
                     cancelFlag
-                ) { pct, lines, mixedMs, totMs, note ->
+                ) { pct, _, mixedMs, totMs, note ->
                     val lbl = "Dubbing ${fmtMs(mixedMs)} / ${fmtMs(totMs)} • $note"
                     DubForegroundService.update(this, lbl)
                     executor.postUi {
@@ -787,10 +792,10 @@ class MainActivity : ComponentActivity() {
         if (!jsonl.exists()) return arr
         try {
             BufferedReader(FileReader(jsonl)).use { br ->
-                var line: String?
                 var count = 0
-                while (count < maxLines && br.readLine().also { line = it } != null) {
-                    val t = line!!.trim()
+                while (count < maxLines) {
+                    val line = br.readLine() ?: break
+                    val t = line.trim()
                     if (t.isEmpty()) continue
                     arr.put(JSONObject(t))
                     count++
