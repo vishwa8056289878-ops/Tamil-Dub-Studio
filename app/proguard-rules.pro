@@ -1,0 +1,6 @@
+-keep class com.vishwa.tamildub.nativebridge.NativeAudioDsp { *; }
+-keep class com.vishwa.tamildub.bridge.StudioJsBridge { *; }
+-keepattributes JavascriptInterface
+-keep class com.chaquo.python.** { *; }
+-keep class org.vosk.** { *; }
+-keep class com.sun.jna.** { *; }

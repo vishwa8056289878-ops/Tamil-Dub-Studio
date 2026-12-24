@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<paths>
+    <cache-path name="dub_cache" path="." />
+    <files-path name="dub_files" path="." />
+    <external-path name="external_music" path="Music/TamilDubStudio" />
+</paths>

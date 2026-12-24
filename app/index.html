@@ -1,0 +1,58 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Tamil Dub Studio Offline</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="container">
+    <section class="card">
+      <div class="card-head">
+        <h2>Offline Engine Readiness</h2>
+        <span id="metaBadge" class="badge">Full-Movie Mode</span>
+      </div>
+      <div class="pill-row">
+        <span id="pillVosk" class="pill off">STT: Vosk?</span>
+        <span id="pillMlkit" class="pill off">EN→TA: ML Kit?</span>
+        <span id="pillTts" class="pill off">TTS: Tamil?</span>
+      </div>
+      <canvas id="waveCanvas" height="72"></canvas>
+      <div class="progress-wrap">
+        <div id="progressBar" class="progress-bar"></div>
+      </div>
+      <div id="statusText" class="status">Ready for full 2–3 hour movie dubbing (pure offline).</div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Cinema Voice Cast</h2>
+        <span class="hint">Speakers stay locked to one movie voice across the entire film.</span>
+      </div>
+      <div id="castGrid" class="cast-grid">
+        <div class="empty-msg">Detected speakers will appear here after translation.</div>
+      </div>
+    </section>
+
+    <section class="card">
+      <div class="card-head">
+        <h2>Dialogue Preview (First 100 Lines)</h2>
+        <button id="renderBtn" class="neon-btn" type="button">Start Dub</button>
+      </div>
+      <div id="timelineList" class="timeline-list">
+        <div class="empty-msg">For 2–3 hr movies all lines stream from disk so RAM stays low.</div>
+      </div>
+    </section>
+
+    <section class="card console-card">
+      <div class="card-head">
+        <h2>Engine Console</h2>
+      </div>
+      <pre id="consoleLog">Ready (C DSP + Java Streaming + Vosk STT + ML Kit EN->TA + Python Caster + JS UI + Kotlin).</pre>
+    </section>
+  </div>
+
+  <script src="studio.js"></script>
+</body>
+</html>
