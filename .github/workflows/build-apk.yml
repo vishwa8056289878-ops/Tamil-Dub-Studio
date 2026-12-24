@@ -1,0 +1,143 @@
+name: Build Tamil Dub Studio APK (arm64-v8a)
+
+on:
+  push:
+    branches: [ main, master ]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - name: Setup Python 3.11 (for Chaquopy & syntax checks)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+
+      - name: Setup Node.js 20 (for JS syntax check)
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Arrange flat app/ files into Android Gradle tree
+        run: |
+          python3 - <<'EOF'
+          import os, shutil, sys
+
+          SRC_DIR = "app"
+          DST_DIR = "_build"
+
+          LAYOUT = {
+              "AndroidManifest.xml": "app/src/main/AndroidManifest.xml",
+              "AndroidTtsBridge.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/AndroidTtsBridge.java",
+              "AudioDecoderBridge.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/AudioDecoderBridge.java",
+              "AudioFileSaver.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/AudioFileSaver.java",
+              "CMakeLists.txt": "app/src/main/cpp/CMakeLists.txt",
+              "DubForegroundService.kt": "app/src/main/java/com/vishwa/tamildub/service/DubForegroundService.kt",
+              "DubModels.kt": "app/src/main/java/com/vishwa/tamildub/model/DubModels.kt",
+              "MainActivity.kt": "app/src/main/java/com/vishwa/tamildub/MainActivity.kt",
+              "NativeAudioDsp.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/NativeAudioDsp.java",
+              "OfflineDubEngine.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/OfflineDubEngine.java",
+              "OfflineModelManager.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/OfflineModelManager.java",
+              "PipelineExecutor.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/PipelineExecutor.java",
+              "StreamingMovieMixer.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/StreamingMovieMixer.java",
+              "StreamingWavIO.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/StreamingWavIO.java",
+              "StudioJsBridge.kt": "app/src/main/java/com/vishwa/tamildub/bridge/StudioJsBridge.kt",
+              "TamilDubApp.kt": "app/src/main/java/com/vishwa/tamildub/TamilDubApp.kt",
+              "WavAudioWriter.java": "app/src/main/java/com/vishwa/tamildub/nativebridge/WavAudioWriter.java",
+              "app.build.gradle.kts": "app/build.gradle.kts",
+              "audio_dsp.c": "app/src/main/cpp/audio_dsp.c",
+              "audio_dsp.h": "app/src/main/cpp/audio_dsp.h",
+              "dub_engine.py": "app/src/main/python/dub_engine.py",
+              "file_paths.xml": "app/src/main/res/xml/file_paths.xml",
+              "gradle.properties": "gradle.properties",
+              "index.html": "app/src/main/assets/studio/index.html",
+              "jni_bridge.c": "app/src/main/cpp/jni_bridge.c",
+              "proguard-rules.pro": "app/proguard-rules.pro",
+              "requirements.txt": "server/requirements.txt",
+              "root.build.gradle.kts": "build.gradle.kts",
+              "settings.gradle.kts": "settings.gradle.kts",
+              "strings.xml": "app/src/main/res/values/strings.xml",
+              "studio.js": "app/src/main/assets/studio/studio.js",
+              "styles.css": "app/src/main/assets/studio/styles.css",
+              "tamil_dub_server.py": "server/tamil_dub_server.py",
+              "tamil_tts_client.py": "app/src/main/python/tamil_tts_client.py",
+              "themes.xml": "app/src/main/res/values/themes.xml",
+              "voice_caster.py": "app/src/main/python/voice_caster.py",
+          }
+
+          if os.path.exists(DST_DIR):
+              shutil.rmtree(DST_DIR)
+
+          missing = []
+          for flat_name, target_rel in sorted(LAYOUT.items()):
+              src_path = os.path.join(SRC_DIR, flat_name)
+              if not os.path.isfile(src_path):
+                  missing.append(flat_name)
+                  continue
+              dst_path = os.path.join(DST_DIR, target_rel)
+              os.makedirs(os.path.dirname(dst_path), exist_ok=True)
+              shutil.copy2(src_path, dst_path)
+
+          if missing:
+              print("ERROR: Missing required files in app/:")
+              for m in missing:
+                  print("  -", m)
+              sys.exit(1)
+
+          print(f"Arranged {len(LAYOUT)} flat files from app/ into {DST_DIR}/")
+          EOF
+
+      - name: Pre-flight Python & JS syntax verification
+        working-directory: _build
+        run: |
+          python3 --version
+          python3 -m py_compile app/src/main/python/*.py server/tamil_dub_server.py
+          node --check app/src/main/assets/studio/studio.js
+
+      - name: Install Android SDK 35, CMake 3.22.1 & NDK 27
+        run: |
+          SDK_MANAGER="${ANDROID_HOME:-/usr/local/lib/android/sdk}/cmdline-tools/latest/bin/sdkmanager"
+          if [ ! -f "$SDK_MANAGER" ]; then
+            SDK_MANAGER="$(find /usr/local/lib/android/sdk/cmdline-tools -name sdkmanager | head -n 1)"
+          fi
+          yes | "$SDK_MANAGER" --licenses > /dev/null || true
+          "$SDK_MANAGER" --install \
+            "platforms;android-35" \
+            "build-tools;35.0.0" \
+            "cmake;3.22.1" \
+            "ndk;27.0.12077973"
+
+      - name: Setup Gradle 8.9
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.9'
+
+      - name: Build Debug APK
+        working-directory: _build
+        run: gradle assembleDebug --stacktrace --no-daemon
+
+      - name: Verify APK output
+        working-directory: _build
+        run: ls -lh app/build/outputs/apk/debug/
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: TamilDubStudio-arm64-offline-apk
+          path: _build/app/build/outputs/apk/debug/*.apk
+          retention-days: 30
